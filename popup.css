@@ -1,0 +1,32 @@
+body {
+  font-family: Arial, sans-serif;
+  width: 320px;
+  padding: 10px;
+  background: #f9fbfc;
+}
+
+h1 {
+  font-size: 16px;
+  margin-bottom: 10px;
+  color: #2b7de9;
+}
+
+#entries {
+  max-height: 400px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.entry {
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.entry small {
+  display: block;
+  color: gray;
+  font-size: 11px;
+}

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Summarizer API Test</title>
+</head>
+<body>
+  <h1>Summarizer API Demo</h1>
+  <textarea id="input" rows="10" cols="60" placeholder="Paste text here…"></textarea><br>
+  <button id="btn">Summarize</button>
+  <pre id="output"></pre>
+
+  <script>
+    async function runSummarization() {
+      const input = document.getElementById("input").value.trim();
+      if (!input) {
+        alert("Please enter some text first.");
+        return;
+      }
+
+      if (!("Summarizer" in self)) {
+        document.getElementById("output").textContent =
+          "Summarizer API not supported in this browser.";
+        return;
+      }
+
+      try {
+        const summarizer = await Summarizer.create({
+          type: "key-points",
+          format: "plain-text",
+          length: "short"
+        });
+
+        const result = await summarizer.summarize(input);
+        document.getElementById("output").textContent = result;
+
+      } catch (err) {
+        document.getElementById("output").textContent = "Error: " + err.message;
+      }
+    }
+
+    document.getElementById("btn").addEventListener("click", runSummarization);
+  </script>
+</body>
+</html>
