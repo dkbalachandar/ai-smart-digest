@@ -5,40 +5,75 @@ function createContextMenu() {
   chrome.contextMenus.removeAll(() => {
     if (chrome.runtime.lastError) {
       console.error("⚠️ ContextMenus.removeAll error:", chrome.runtime.lastError.message);
-    } else {
-      console.log("✅ Old context menus cleared.");
+      return;
     }
-
+    
+    console.log("✅ Old context menus cleared.");
     console.log("🛠️ Creating AI Smart Digest menu...");
 
-    // Parent menu
-    chrome.contextMenus.create({
-      id: "aiSmartDigest",
-      title: "AI Smart Digest",
-      contexts: ["page", "selection"]
-    });
+    try {
+      // Parent menu
+      chrome.contextMenus.create({
+        id: "aiSmartDigest",
+        title: "AI Smart Digest",
+        contexts: ["page", "selection"]
+      }, () => {
+        if (chrome.runtime.lastError) {
+          console.error("❌ Error creating parent menu:", chrome.runtime.lastError.message);
+          return;
+        }
+        
+        // Summarize submenu
+        chrome.contextMenus.create({
+          id: "summarizePage",
+          parentId: "aiSmartDigest",
+          title: "📝 Summarize Text",
+          contexts: ["page", "selection"]
+        }, () => {
+          if (chrome.runtime.lastError) {
+            console.error("❌ Error creating summarize menu:", chrome.runtime.lastError.message);
+          }
+        });
 
-    // Summarize submenu
-    chrome.contextMenus.create({
-      id: "summarizePage",
-      parentId: "aiSmartDigest",
-      title: "📝 Summarize Text",
-      contexts: ["page", "selection"]
-    });
-
-    // View notebook submenu
-    chrome.contextMenus.create({
-      id: "viewNotebook",
-      parentId: "aiSmartDigest",
-      title: "📒 View Notebook",
-      contexts: ["page"]
-    });
+        // View notebook submenu
+        chrome.contextMenus.create({
+          id: "viewNotebook",
+          parentId: "aiSmartDigest",
+          title: "📒 View Notebook",
+          contexts: ["page"]
+        }, () => {
+          if (chrome.runtime.lastError) {
+            console.error("❌ Error creating notebook menu:", chrome.runtime.lastError.message);
+          } else {
+            console.log("✅ Context menus created successfully");
+          }
+        });
+      });
+    } catch (error) {
+      console.error("❌ Error in createContextMenu:", error);
+    }
   });
 }
 
+// Track if menus are already created
+let menusCreated = false;
+
 // -------------------- Startup --------------------
-chrome.runtime.onInstalled.addListener(createContextMenu);
-chrome.runtime.onStartup.addListener(createContextMenu);
+chrome.runtime.onInstalled.addListener((details) => {
+  console.log("🚀 Extension installed/updated:", details.reason);
+  if (!menusCreated) {
+    createContextMenu();
+    menusCreated = true;
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  console.log("🚀 Chrome startup detected");
+  if (!menusCreated) {
+    createContextMenu();
+    menusCreated = true;
+  }
+});
 
 // -------------------- Message Handler for Saving Summaries --------------------
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

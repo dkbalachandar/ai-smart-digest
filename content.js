@@ -17,54 +17,98 @@ chrome.runtime.onMessage.addListener(async (msg, sender, sendResponse) => {
 
     // Show progress
     const progress = showProgress();
-    
+
     const summary = await runSummarization(msg.text);
 
     // Hide progress
     if (progress) progress.remove();
-    
+
     showSavedSummary(summary);
-    
+
     sendResponse({ success: true, summary });
   }
-  
+
   // Handle popup summarize request
   if (msg?.action === "summarize") {
     console.log("🤖 Received summarize request from popup");
-    
+
     // Show progress
     const progress = showProgress();
-    
+
     try {
-      // Get page text
-      const text = window.getSelection()?.toString().trim() || 
-                   document.body.innerText.slice(0, 8000);
-      
-      if (!text || text.trim().length < 10) {
+      // Better text extraction - try multiple methods
+      let text = "";
+
+      // First try selected text
+      const selectedText = window.getSelection()?.toString().trim();
+      if (selectedText && selectedText.length > 50) {
+        text = selectedText;
+      } else {
+        // Try to get main content more intelligently
+        const contentSelectors = [
+          'article',
+          '[role="main"]',
+          '.content',
+          '.post-content',
+          '.entry-content',
+          '.article-body',
+          'main',
+          '#content',
+          '.main-content'
+        ];
+
+        let contentElement = null;
+        for (const selector of contentSelectors) {
+          contentElement = document.querySelector(selector);
+          if (contentElement) break;
+        }
+
+        if (contentElement) {
+          text = contentElement.innerText || contentElement.textContent || "";
+        } else {
+          // Fallback to body but filter out navigation, ads, etc.
+          const elementsToExclude = document.querySelectorAll('nav, header, footer, aside, .nav, .navigation, .sidebar, .ads, .advertisement, script, style');
+          elementsToExclude.forEach(el => el.style.display = 'none');
+
+          text = document.body.innerText || document.body.textContent || "";
+
+          // Restore hidden elements
+          elementsToExclude.forEach(el => el.style.display = '');
+        }
+      }
+
+      // Clean and limit text
+      text = text.trim().slice(0, 8000);
+
+      console.log("📄 Extracted text length:", text.length);
+      console.log("📄 Text preview:", text.slice(0, 200));
+
+      if (!text || text.length < 50) {
         if (progress) progress.remove();
-        sendResponse({ success: false, error: "Not enough text to summarize on this page" });
+        sendResponse({ success: false, error: "Not enough meaningful text found on this page. Try selecting specific text first." });
         return;
       }
-      
+
       const summary = await runSummarization(text);
-      
+
       // Hide progress
       if (progress) progress.remove();
-      
+
       // Save to storage automatically
-      chrome.runtime.sendMessage({ 
-        type: "ai-smart-digest-saved", 
+      chrome.runtime.sendMessage({
+        type: "ai-smart-digest-saved",
         summary,
         language: "auto-detected"
       });
-      
+
       sendResponse({ success: true, summary });
     } catch (error) {
+      console.error("❌ Summarization error:", error);
       if (progress) progress.remove();
       sendResponse({ success: false, error: error.message });
     }
   }
-  
+
   return true; // allow async
 });
 
@@ -76,24 +120,39 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 async function runSummarization(text) {
+  console.log("🔍 Checking Summarizer API availability...");
+
   if (!("Summarizer" in self)) {
-    console.warn("Summarizer API not supported in this browser.");
-    return "Summarizer API not supported in this browser.";
+    console.warn("❌ Summarizer API not found in self");
+    throw new Error("Chrome Built-in AI Summarizer not available. Please enable AI features in Chrome settings.");
   }
 
   try {
+    console.log("🤖 Creating summarizer...");
     const summarizer = await Summarizer.create({
       type: "key-points",
       format: "plain-text",
       length: "medium"
     });
 
+    console.log("📝 Running summarization...");
     const result = await summarizer.summarize(text);
+
+    console.log("✅ Summarization complete:", result.slice(0, 100));
     summarizer.destroy();
+
     return result;
   } catch (err) {
-    console.error("Error summarizing:", err);
-    return "Error: " + err.message;
+    console.error("❌ Summarization error:", err);
+
+    // More specific error messages
+    if (err.message.includes("not available")) {
+      throw new Error("Chrome Built-in AI is not available. Please check chrome://flags/ settings.");
+    } else if (err.message.includes("quota")) {
+      throw new Error("AI processing quota exceeded. Please try again later.");
+    } else {
+      throw new Error(`Summarization failed: ${err.message}`);
+    }
   }
 }
 

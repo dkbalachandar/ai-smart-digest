@@ -163,10 +163,46 @@ async function summarizeCurrentPage() {
     // Get current tab
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     
+    // Check if we can access the tab
+    if (!tab || !tab.id) {
+      showStatus('❌ Cannot access current tab.', 'error');
+      return;
+    }
+    
+    console.log('📍 Current tab:', tab.url);
+    
     // Send message to content script to summarize
     chrome.tabs.sendMessage(tab.id, { action: 'summarize' }, (response) => {
       if (chrome.runtime.lastError) {
-        showStatus('❌ Could not access page content. Try refreshing the page.', 'error');
+        console.error('❌ Runtime error:', chrome.runtime.lastError);
+        
+        // Try to inject content script and retry
+        chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ['content.js']
+        }, () => {
+          if (chrome.runtime.lastError) {
+            showStatus('❌ Cannot access this page. Try a different website.', 'error');
+            return;
+          }
+          
+          // Retry after injection
+          setTimeout(() => {
+            chrome.tabs.sendMessage(tab.id, { action: 'summarize' }, (retryResponse) => {
+              if (chrome.runtime.lastError) {
+                showStatus('❌ Page access blocked. Try refreshing and try again.', 'error');
+                return;
+              }
+              
+              if (retryResponse && retryResponse.success) {
+                showStatus('✅ Page summarized successfully!', 'success');
+                loadNotebook();
+              } else {
+                showStatus('❌ ' + (retryResponse?.error || 'Summarization failed'), 'error');
+              }
+            });
+          }, 500);
+        });
         return;
       }
       
@@ -174,7 +210,9 @@ async function summarizeCurrentPage() {
         showStatus('✅ Page summarized successfully!', 'success');
         loadNotebook(); // Refresh the display
       } else {
-        showStatus('❌ Failed to summarize page: ' + (response?.error || 'Unknown error'), 'error');
+        const errorMsg = response?.error || 'Unknown error occurred';
+        console.error('❌ Summarization failed:', errorMsg);
+        showStatus('❌ ' + errorMsg, 'error');
       }
     });
   } catch (error) {
